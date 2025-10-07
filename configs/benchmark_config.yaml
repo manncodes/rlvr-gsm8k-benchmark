@@ -1,0 +1,183 @@
+# Unified Benchmark Configuration for RLVR Libraries on GSM8K
+
+dataset:
+  name: "gsm8k"
+  source: "openai/gsm8k"
+  split_config:
+    train_split: "train"
+    test_split: "test"
+    validation_size: 500  # Hold out from training
+  max_sequence_length: 1024
+  answer_extraction: "numeric"  # Extract numeric answer from response
+
+models:
+  small:
+    - "Qwen/Qwen2.5-1.5B"
+    - "meta-llama/Llama-3.2-1B"
+  medium:
+    - "Qwen/Qwen2.5-7B"
+    - "meta-llama/Llama-3.1-8B"
+  large:
+    - "Qwen/Qwen2.5-14B"
+    - "meta-llama/Llama-3.1-70B"
+
+training:
+  # Common hyperparameters for all frameworks
+  learning_rate: 1e-5
+  batch_size: 128
+  micro_batch_size: 8
+  gradient_accumulation_steps: 16
+  max_length: 1024
+  num_epochs: 3
+  warmup_steps: 100
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+
+  # RL-specific parameters
+  algorithm: "GRPO"  # Can be PPO, GRPO, REINFORCE++, etc.
+  n_samples_per_prompt: 4
+  temperature: 0.7
+  top_k: 50
+  top_p: 0.95
+
+  # Reward configuration
+  reward_type: "binary"  # Binary: correct/incorrect
+  correct_reward: 1.0
+  incorrect_reward: -1.0
+  partial_credit: false
+
+  # PPO-specific (if used)
+  ppo:
+    clip_epsilon: 0.2
+    value_loss_coeff: 0.5
+    entropy_coeff: 0.01
+    gae_lambda: 0.95
+
+  # GRPO-specific (if used)
+  grpo:
+    group_size: 4
+    baseline_type: "mean"
+
+benchmarking:
+  # Target accuracy thresholds
+  accuracy_targets: [0.6, 0.7, 0.8]
+
+  # Evaluation frequency
+  eval_steps: 100
+  save_steps: 500
+  logging_steps: 10
+
+  # Resource tracking
+  track_gpu_memory: true
+  track_training_speed: true
+  track_wall_time: true
+
+  # Early stopping
+  early_stopping:
+    enabled: true
+    patience: 5
+    min_delta: 0.001
+
+  # Number of runs per configuration
+  num_runs: 3  # For variance calculation
+
+  # Timeout (in hours)
+  max_training_time: 48
+
+experiment:
+  seed: 42
+  deterministic: true
+  mixed_precision: "bf16"  # fp16, bf16, or fp32
+  gradient_checkpointing: true
+
+  # Distributed training
+  distributed:
+    backend: "nccl"
+    strategy: "ddp"  # or "fsdp", "deepspeed"
+
+  # Logging
+  logging:
+    wandb:
+      enabled: true
+      project: "rlvr-gsm8k-benchmark"
+      entity: null  # Set your wandb entity
+    tensorboard:
+      enabled: true
+      log_dir: "logs/tensorboard"
+    csv:
+      enabled: true
+      log_dir: "logs/csv"
+
+  # Checkpointing
+  checkpointing:
+    save_best: true
+    save_last: true
+    save_total_limit: 3
+    metric_for_best: "eval_accuracy"
+    greater_is_better: true
+
+frameworks:
+  # Framework-specific overrides
+  trl:
+    use_peft: true
+    peft_config:
+      r: 32
+      lora_alpha: 16
+      lora_dropout: 0.1
+
+  verl:
+    use_hybrid_engine: true
+    rollout_backend: "vllm"
+
+  openrlhf:
+    use_zero3: true
+    offload_optimizer: false
+
+  roll:
+    use_ray: true
+    num_rollout_workers: 4
+
+  nemo_rl:
+    backend: "megatron"  # or "dtensor"
+
+  prime_rl:
+    async_mode: true
+    num_async_workers: 8
+
+  areal:
+    fully_async: true
+
+evaluation:
+  # GSM8K specific evaluation
+  answer_cleaning:
+    remove_commas: true
+    extract_numbers: true
+    handle_fractions: true
+    handle_percentages: true
+
+  # Metrics to compute
+  metrics:
+    - "accuracy"
+    - "exact_match"
+    - "per_step_accuracy"
+    - "solution_length"
+
+  # Sampling parameters for evaluation
+  generation:
+    max_new_tokens: 512
+    temperature: 0.0  # Greedy for evaluation
+    do_sample: false
+    num_beams: 1
+
+output:
+  results_dir: "results"
+  checkpoint_dir: "checkpoints"
+  log_dir: "logs"
+  report_format: ["json", "csv", "markdown", "html"]
+
+  # Visualization
+  plots:
+    accuracy_over_time: true
+    resource_usage: true
+    framework_comparison: true
+    convergence_curves: true
